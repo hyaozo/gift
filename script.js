@@ -457,11 +457,15 @@ function getDday(dateString, used = false) {
 }
 
 function formatDate(dateString, used = false) {
-  if (used) return '이미 사용한 기프티콘입니다';
+  if (used) {
+    return '이미 사용한 기프티콘입니다';
+  }
 
-  return dateString
-    ? `만료일 ${dateString}`
-    : '만료일을 확인하거나 직접 입력해 주세요';
+  if (dateString) {
+    return `만료일 ${dateString}`;
+  }
+
+  return '사진은 등록되었습니다. 아래 만료일 항목에서 날짜를 직접 선택해 주세요.';
 }
 
 // ========================================
@@ -853,6 +857,8 @@ async function addFiles(files) {
   }
 
   let successCount = 0;
+  let firstAddedId = null;
+
   const failures = [];
 
   for (const file of files) {
@@ -863,13 +869,16 @@ async function addFiles(files) {
 
       const imageData = await readFileAsDataURL(file);
 
+      // 날짜 인식 여부와 관계없이 먼저 등록
       const newItem = {
         id: createId(),
         image: imageData,
         brand: '',
         memo: '',
         expireDate: '',
-        ocrRawText: '자동 인식 대기 중...',
+        ocrRawText:
+          '자동 인식 대기 중입니다. ' +
+          '기다리지 않고 브랜드명과 만료일을 직접 입력해도 됩니다.',
         used: false
       };
 
@@ -878,12 +887,12 @@ async function addFiles(files) {
       try {
         saveItems();
       } catch (error) {
-        const index = items.findIndex(
+        const failedIndex = items.findIndex(
           item => item.id === newItem.id
         );
 
-        if (index !== -1) {
-          items.splice(index, 1);
+        if (failedIndex !== -1) {
+          items.splice(failedIndex, 1);
         }
 
         throw error;
@@ -891,6 +900,11 @@ async function addFiles(files) {
 
       successCount += 1;
 
+      if (firstAddedId === null) {
+        firstAddedId = newItem.id;
+      }
+
+      // OCR은 사진 저장 이후 별도로 처리
       ocrQueue.push({
         id: newItem.id,
         imageData
@@ -908,7 +922,18 @@ async function addFiles(files) {
     }
   }
 
-  // OCR은 백그라운드에서 순차 실행
+  // 등록한 첫 번째 사진의 상세 화면 자동 열기
+  if (firstAddedId !== null) {
+    const index = items.findIndex(
+      item => item.id === firstAddedId
+    );
+
+    if (index !== -1) {
+      openDetail(index);
+    }
+  }
+
+  // 날짜를 인식하지 못해도 이미 등록된 사진은 유지
   void processOCRQueue();
 
   return {
